@@ -125,12 +125,12 @@ else:
         "PORT": os.environ.get("DB_PORT", "3306"),
         "CONN_MAX_AGE": int(os.environ.get("DB_CONN_MAX_AGE", "60")),
         "OPTIONS": {
-            "charset": "utf8mb4",
-            "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
-            "ssl": {"ssl_mode": "REQUIRED"},
-        },
-    }
-    }
+        "charset": "utf8mb4",
+        "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
+        "ssl": {},
+    },
+ }
+}
 print("DB USER:", repr(os.environ.get("DB_USER")))
 AUTH_PASSWORD_VALIDATORS = []
 LANGUAGE_CODE = "en-us"
