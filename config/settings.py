@@ -31,7 +31,8 @@ def env_list(name, default=""):
 
 
 DEVELOPMENT_SECRET_KEY = "unsafe-development-key-change-me"
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "").strip() or DEVELOPMENT_SECRET_KEY
+SECRET_KEY = os.environ.get(
+    "DJANGO_SECRET_KEY", "").strip() or DEVELOPMENT_SECRET_KEY
 DEBUG = env_bool("DJANGO_DEBUG", False)
 
 if not DEBUG and (
@@ -44,7 +45,8 @@ if not DEBUG and (
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 if not DEBUG and not ALLOWED_HOSTS:
-    raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS must be configured in production.")
+    raise ImproperlyConfigured(
+        "DJANGO_ALLOWED_HOSTS must be configured in production.")
 
 INSTALLED_APPS = [
     "jazzmin",
@@ -108,7 +110,8 @@ if DB_ENGINE == "sqlite":
     }
 else:
     mysql_required = ("DB_NAME", "DB_USER", "DB_PASSWORD", "DB_HOST")
-    mysql_missing = [name for name in mysql_required if not os.environ.get(name, "").strip()]
+    mysql_missing = [
+        name for name in mysql_required if not os.environ.get(name, "").strip()]
     if mysql_missing:
         raise ImproperlyConfigured(
             "MySQL is selected, but these environment variables are missing: "
@@ -116,21 +119,22 @@ else:
         )
 
     DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.mysql",
-        "NAME": os.environ["DB_NAME"].strip(),
-        "USER": os.environ["DB_USER"].strip(),
-        "PASSWORD": os.environ["DB_PASSWORD"],
-        "HOST": os.environ["DB_HOST"].strip(),
-        "PORT": os.environ.get("DB_PORT", "3306"),
-        "CONN_MAX_AGE": int(os.environ.get("DB_CONN_MAX_AGE", "60")),
-        "OPTIONS": {
-        "charset": "utf8mb4",
-        "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
-        "ssl": {},
-    },
- }
-}
+        "default": {
+            "ENGINE": "django.db.backends.mysql",
+            "NAME": os.environ["DB_NAME"].strip(),
+            "USER": os.environ["DB_USER"].strip(),
+            "PASSWORD": os.environ["DB_PASSWORD"],
+            "HOST": os.environ["DB_HOST"].strip(),
+            "PORT": os.environ.get("DB_PORT", "3306"),
+            "CONN_MAX_AGE": int(os.environ.get("DB_CONN_MAX_AGE", "60")),
+            "OPTIONS": {
+                "charset": "utf8mb4",
+                "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
+                "ssl": {},
+                'CONN_MAX_AGE': 0,
+            },
+        }
+    }
 print("DB USER:", repr(os.environ.get("DB_USER")))
 AUTH_PASSWORD_VALIDATORS = []
 LANGUAGE_CODE = "en-us"
@@ -140,7 +144,8 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-STATICFILES_DIRS = [BASE_DIR / "static"] if (BASE_DIR / "static").exists() else []
+STATICFILES_DIRS = [BASE_DIR /
+                    "static"] if (BASE_DIR / "static").exists() else []
 STORAGES = {
     "default": {
         "BACKEND": "django.core.files.storage.FileSystemStorage",

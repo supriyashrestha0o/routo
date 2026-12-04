@@ -1,8 +1,6 @@
-
 from datetime import timedelta
 
 from django.utils import timezone
-
 from rest_framework import generics
 from rest_framework.exceptions import ValidationError
 
@@ -13,6 +11,7 @@ from matches.serializers import (
     SuggestedJourneySerializer,
     SuggestedPassengerSerializer,
 )
+from ride_requests.models import RideRequest
 
 
 class MatchListView(generics.ListAPIView):
@@ -53,27 +52,33 @@ class SuggestedJourneyListView(generics.ListAPIView):
         start_time = preference.departure_time - timedelta(hours=1)
         end_time = preference.departure_time + timedelta(hours=1)
 
-        return (
-            Journey.objects.select_related(
-                "driver",
-                "driver__profile",
-                "driver__vehicle",
-            )
-            .filter(
-                status=Journey.Status.OPEN,
-                departure_time__gt=now,
-                available_seats__gt=0,
-                origin__iexact=preference.origin.strip(),
-                destination__iexact=preference.destination.strip(),
-                departure_time__range=(start_time, end_time),
-            )
-            .exclude(driver=user)
-            .order_by("departure_time")
+        journeys = Journey.objects.select_related(
+            "driver",
+            "driver__profile",
+            "driver__vehicle",
+        ).filter(
+            status=Journey.Status.OPEN,
+            departure_time__gt=now,
+            available_seats__gt=0,
+            origin__iexact=preference.origin.strip(),
+            destination__iexact=preference.destination.strip(),
+            departure_time__range=(start_time, end_time),
+        ).exclude(
+            driver=user,
         )
+
+        # Do not show journeys the passenger has already requested.
+        previous_requests = RideRequest.objects.filter(
+            passenger=user,
+        ).values("journey_id")
+
+        return journeys.exclude(
+            pk__in=previous_requests,
+        ).order_by("departure_time")
 
 
 class SuggestedPassengerListView(generics.ListAPIView):
-    """Return passenger preferences matching the logged-in driver's journey."""
+    """Return matching passengers who have not already requested a ride."""
 
     serializer_class = SuggestedPassengerSerializer
 
@@ -102,7 +107,15 @@ class SuggestedPassengerListView(generics.ListAPIView):
                 departure_time__range=(start_time, end_time),
             ).exclude(user=user)
 
-        return matching_preferences.select_related(
+        # Do not show passengers who have already requested one of this
+        # driver's journeys as new suggestions.
+        existing_requests = RideRequest.objects.filter(
+            journey__driver=user,
+        ).values("passenger_id")
+
+        return matching_preferences.exclude(
+            user_id__in=existing_requests,
+        ).select_related(
             "user",
             "user__profile",
         ).order_by("departure_time").distinct()

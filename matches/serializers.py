@@ -1,7 +1,5 @@
-
 from rest_framework import serializers
 from django.utils import timezone
-
 from matches.models import Match
 from journeys.models import Journey, PassengerTravelPreference
 from profiles.models import Profile, DriverVehicle
