@@ -30,7 +30,6 @@ class JourneyListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         queryset = Journey.objects.select_related("driver")
 
-        # Driver dashboard: own active and full journeys.
         if self.request.query_params.get("mine", "").lower() == "true":
             return queryset.filter(
                 driver=self.request.user,
@@ -41,7 +40,6 @@ class JourneyListCreateView(generics.ListCreateAPIView):
                 departure_time__gte=timezone.now(),
             ).order_by("departure_time")
 
-        # Normal journey listing.
         queryset = queryset.filter(
             status=Journey.Status.OPEN,
             departure_time__gte=timezone.now(),
@@ -125,11 +123,9 @@ class JourneyDetailView(generics.RetrieveUpdateAPIView):
 
             journey.total_seats = total_seats
             journey.available_seats = total_seats - accepted_seats
-            journey.status = (
-                Journey.Status.FULL
-                if journey.available_seats == 0
-                else Journey.Status.OPEN
-            )
+
+            # Editing must not automatically reopen or republish a journey.
+            # Keep its existing OPEN or FULL status.
             journey.origin = origin
             journey.destination = destination
             journey.departure_time = departure_time
@@ -173,9 +169,7 @@ class JourneyCancelView(generics.GenericAPIView):
                     .select_related("passenger")
                 )
 
-                request_ids = [
-                    item.pk for item in affected_requests
-                ]
+                request_ids = [item.pk for item in affected_requests]
 
                 if request_ids:
                     Match.objects.filter(
