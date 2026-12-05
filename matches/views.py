@@ -1,5 +1,7 @@
+
 from datetime import timedelta
 
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import generics
 from rest_framework.exceptions import ValidationError
@@ -14,6 +16,11 @@ from matches.serializers import (
 from ride_requests.models import RideRequest
 
 
+def normalize_location(value):
+    """Normalize location text for flexible comparison."""
+    return " ".join((value or "").strip().lower().split())
+
+
 class MatchListView(generics.ListAPIView):
     """Return confirmed matches for the logged-in user."""
 
@@ -23,13 +30,13 @@ class MatchListView(generics.ListAPIView):
         user = self.request.user
 
         return (
-            Match.objects.filter(passenger=user)
-            | Match.objects.filter(journey__driver=user)
-        ).select_related(
-            "journey",
-            "passenger",
-            "ride_request",
-        ).order_by("-created_at")
+            Match.objects.filter(
+                Q(passenger=user) | Q(journey__driver=user)
+            )
+            .select_related("journey", "passenger", "ride_request")
+            .order_by("-created_at")
+            .distinct()
+        )
 
 
 class SuggestedJourneyListView(generics.ListAPIView):
@@ -48,7 +55,6 @@ class SuggestedJourneyListView(generics.ListAPIView):
             })
 
         now = timezone.now()
-
         start_time = preference.departure_time - timedelta(hours=1)
         end_time = preference.departure_time + timedelta(hours=1)
 
@@ -60,62 +66,80 @@ class SuggestedJourneyListView(generics.ListAPIView):
             status=Journey.Status.OPEN,
             departure_time__gt=now,
             available_seats__gt=0,
-            origin__iexact=preference.origin.strip(),
-            destination__iexact=preference.destination.strip(),
             departure_time__range=(start_time, end_time),
-        ).exclude(
-            driver=user,
-        )
+        ).exclude(driver=user)
 
-        # Do not show journeys the passenger has already requested.
+        matching_ids = [
+            journey.pk
+            for journey in journeys
+            if (
+                normalize_location(journey.origin)
+                == normalize_location(preference.origin)
+                and normalize_location(journey.destination)
+                == normalize_location(preference.destination)
+            )
+        ]
+
         previous_requests = RideRequest.objects.filter(
             passenger=user,
-        ).values("journey_id")
+        ).values_list("journey_id", flat=True)
 
-        return journeys.exclude(
-            pk__in=previous_requests,
+        return journeys.filter(
+            pk__in=matching_ids
+        ).exclude(
+            pk__in=previous_requests
         ).order_by("departure_time")
 
 
 class SuggestedPassengerListView(generics.ListAPIView):
-    """Return matching passengers who have not already requested a ride."""
+    """Return passengers matching the driver's available journeys."""
 
     serializer_class = SuggestedPassengerSerializer
 
     def get_queryset(self):
         user = self.request.user
+        now = timezone.now()
 
         journeys = Journey.objects.filter(
             driver=user,
             status=Journey.Status.OPEN,
-            departure_time__gt=timezone.now(),
+            departure_time__gt=now,
             available_seats__gt=0,
         )
 
         if not journeys.exists():
             return PassengerTravelPreference.objects.none()
 
-        matching_preferences = PassengerTravelPreference.objects.none()
-
-        for journey in journeys:
-            start_time = journey.departure_time - timedelta(hours=1)
-            end_time = journey.departure_time + timedelta(hours=1)
-
-            matching_preferences |= PassengerTravelPreference.objects.filter(
-                origin__iexact=journey.origin.strip(),
-                destination__iexact=journey.destination.strip(),
-                departure_time__range=(start_time, end_time),
-            ).exclude(user=user)
-
-        # Do not show passengers who have already requested one of this
-        # driver's journeys as new suggestions.
-        existing_requests = RideRequest.objects.filter(
-            journey__driver=user,
-        ).values("passenger_id")
-
-        return matching_preferences.exclude(
-            user_id__in=existing_requests,
-        ).select_related(
+        preferences = PassengerTravelPreference.objects.select_related(
             "user",
             "user__profile",
+        ).exclude(user=user)
+
+        matching_ids = []
+
+        for preference in preferences:
+            for journey in journeys:
+                time_difference = abs(
+                    (journey.departure_time - preference.departure_time)
+                    .total_seconds()
+                )
+
+                if (
+                    normalize_location(journey.origin)
+                    == normalize_location(preference.origin)
+                    and normalize_location(journey.destination)
+                    == normalize_location(preference.destination)
+                    and time_difference <= 3600
+                ):
+                    matching_ids.append(preference.pk)
+                    break
+
+        existing_requests = RideRequest.objects.filter(
+            journey__driver=user,
+        ).values_list("passenger_id", flat=True)
+
+        return preferences.filter(
+            pk__in=matching_ids
+        ).exclude(
+            user_id__in=existing_requests
         ).order_by("departure_time").distinct()
