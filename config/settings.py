@@ -255,3 +255,8 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": os.environ.get("LOG_LEVEL", "INFO")},
 }
+import os
+
+FIREBASE_SERVICE_ACCOUNT_PATH = (
+    BASE_DIR / "secrets" / "firebase-service-account.json"
+)
